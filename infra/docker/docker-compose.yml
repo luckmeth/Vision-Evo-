@@ -1,0 +1,153 @@
+version: '3.9'
+
+services:
+  # ────────────────────────────────────────
+  # PostgreSQL 16
+  # ────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: nexamind-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nexamind
+      POSTGRES_PASSWORD: nexamind_dev_password
+      POSTGRES_DB: nexamind
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nexamind']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ────────────────────────────────────────
+  # Redis 7
+  # ────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: nexamind-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --appendonly yes
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ────────────────────────────────────────
+  # Zookeeper (Kafka dependency)
+  # ────────────────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.7.1
+    container_name: nexamind-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_log:/var/lib/zookeeper/log
+
+  # ────────────────────────────────────────
+  # Kafka
+  # ────────────────────────────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.7.1
+    container_name: nexamind-kafka
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    ports:
+      - '9092:9092'
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_LOG_RETENTION_HOURS: 168
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD', 'kafka-broker-api-versions', '--bootstrap-server', 'localhost:9092']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ────────────────────────────────────────
+  # Kafka UI (dev convenience)
+  # ────────────────────────────────────────
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: nexamind-kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - '8080:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+
+  # ────────────────────────────────────────
+  # API Gateway
+  # ────────────────────────────────────────
+  api-gateway:
+    build:
+      context: ../../apps/api-gateway
+      dockerfile: Dockerfile
+    container_name: nexamind-api-gateway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - '4000:4000'
+    environment:
+      NODE_ENV: development
+      PORT: '4000'
+      DATABASE_URL: postgresql://nexamind:nexamind_dev_password@postgres:5432/nexamind
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      JWT_SECRET: dev_jwt_secret_change_in_production
+    volumes:
+      - ../../apps/api-gateway:/app
+      - /app/node_modules
+
+  # ────────────────────────────────────────
+  # Agent Orchestrator (Python)
+  # ────────────────────────────────────────
+  agent-orchestrator:
+    build:
+      context: ../../services/agent-orchestrator
+      dockerfile: Dockerfile
+    container_name: nexamind-agent-orchestrator
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api-gateway:
+        condition: service_started
+    ports:
+      - '5000:5000'
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      DATABASE_URL: postgresql://nexamind:nexamind_dev_password@postgres:5432/nexamind
+      API_GATEWAY_URL: http://api-gateway:4000
+      INTERNAL_SECRET: dev-internal-secret
+
+volumes:
+  postgres_data:
+  redis_data:
+  zookeeper_data:
+  zookeeper_log:
+  kafka_data:

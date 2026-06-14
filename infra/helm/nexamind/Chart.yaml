@@ -1,0 +1,30 @@
+apiVersion: v2
+name: nexamind
+description: NexaMind Evolution Engine — Autonomous Website Intelligence Platform
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - nexamind
+  - website-intelligence
+  - ai-agents
+  - analytics
+home: https://nexamind.io
+sources:
+  - https://github.com/nexamind/nexamind
+maintainers:
+  - name: NexaMind Team
+    email: engineering@nexamind.io
+dependencies:
+  - name: postgresql
+    version: "14.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: redis
+    version: "18.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: redis.enabled
+  - name: kafka
+    version: "26.x.x"
+    repository: https://charts.bitnami.com/bitnami
+    condition: kafka.enabled

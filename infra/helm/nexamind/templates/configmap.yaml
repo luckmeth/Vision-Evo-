@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexamind.configName" . }}
+  namespace: {{ include "nexamind.namespace" . }}
+  labels:
+    {{- include "nexamind.labels" . | nindent 4 }}
+data:
+  log-level: {{ .Values.config.logLevel | quote }}
+  environment: {{ .Values.config.environment | quote }}
+  {{- if .Values.config.kafkaBrokers }}
+  kafka-brokers: {{ .Values.config.kafkaBrokers | quote }}
+  {{- else if .Values.kafka.enabled }}
+  kafka-brokers: {{ printf "%s-kafka.%s.svc.cluster.local:9092" (include "nexamind.fullname" .) (include "nexamind.namespace" .) | quote }}
+  {{- end }}
+  {{- if .Values.config.redisHost }}
+  redis-host: {{ .Values.config.redisHost | quote }}
+  {{- else if .Values.redis.enabled }}
+  redis-host: {{ printf "%s-redis-master.%s.svc.cluster.local" (include "nexamind.fullname" .) (include "nexamind.namespace" .) | quote }}
+  {{- end }}

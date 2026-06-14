@@ -1,0 +1,63 @@
+---
+# Kafka topic configurations
+# Applied via: kubectl apply -f kafka.yaml
+# These are managed Confluent Cloud topics — the KafkaTopic CRD
+# requires the Confluent Platform operator or use the Confluent CLI.
+#
+# For local dev (Docker Compose), topics are auto-created on first use.
+
+apiVersion: platform.confluent.io/v1beta1
+kind: KafkaTopic
+metadata:
+  name: nexamind-events
+  namespace: nexamind
+spec:
+  replicas: 3
+  partitionCount: 12
+  configs:
+    cleanup.policy: delete
+    retention.ms: "604800000"   # 7 days
+    segment.ms: "86400000"      # 1 day
+    compression.type: lz4
+
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: KafkaTopic
+metadata:
+  name: nexamind-sessions
+  namespace: nexamind
+spec:
+  replicas: 3
+  partitionCount: 6
+  configs:
+    cleanup.policy: delete
+    retention.ms: "2592000000"  # 30 days
+    compression.type: lz4
+
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: KafkaTopic
+metadata:
+  name: nexamind-insights
+  namespace: nexamind
+spec:
+  replicas: 3
+  partitionCount: 3
+  configs:
+    cleanup.policy: delete
+    retention.ms: "604800000"   # 7 days
+    compression.type: snappy
+
+---
+apiVersion: platform.confluent.io/v1beta1
+kind: KafkaTopic
+metadata:
+  name: nexamind-agent-tasks
+  namespace: nexamind
+spec:
+  replicas: 3
+  partitionCount: 6
+  configs:
+    cleanup.policy: delete
+    retention.ms: "86400000"    # 1 day
+    compression.type: snappy

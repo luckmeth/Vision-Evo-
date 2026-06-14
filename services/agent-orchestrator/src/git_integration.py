@@ -1,0 +1,162 @@
+"""
+GitHub Integration
+
+Creates branches and pull requests for AI-generated code patches.
+Uses the GitHub REST API v3 via httpx.
+"""
+
+import base64
+import logging
+from typing import Any
+
+import httpx
+
+from .config import settings
+
+logger = logging.getLogger("nexamind.git")
+
+
+class GitHubIntegration:
+    """Creates branches and PRs for code patches via GitHub API."""
+
+    def __init__(self, token: str, owner: str, repo: str) -> None:
+        self.token = token
+        self.owner = owner
+        self.repo = repo
+        self.base_url = f"https://api.github.com/repos/{owner}/{repo}"
+        self.headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github.v3+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+
+    async def create_patch_pr(
+        self,
+        file_path: str,
+        new_content: str,
+        pr_title: str,
+        pr_body: str,
+        branch_name: str | None = None,
+        base_branch: str = "main",
+    ) -> dict[str, Any]:
+        """
+        Creates a branch with the patched file and opens a pull request.
+        Returns the PR URL and number.
+        """
+        import time
+
+        branch = branch_name or f"nexamind/fix-{int(time.time())}"
+
+        async with httpx.AsyncClient(headers=self.headers, timeout=30.0) as client:
+            # 1. Get the SHA of the base branch
+            ref_resp = await client.get(f"{self.base_url}/git/ref/heads/{base_branch}")
+            ref_resp.raise_for_status()
+            base_sha = ref_resp.json()["object"]["sha"]
+
+            # 2. Create a new branch
+            await client.post(
+                f"{self.base_url}/git/refs",
+                json={"ref": f"refs/heads/{branch}", "sha": base_sha},
+            )
+
+            # 3. Get current file SHA (if file exists)
+            file_sha: str | None = None
+            file_resp = await client.get(f"{self.base_url}/contents/{file_path}?ref={base_branch}")
+            if file_resp.status_code == 200:
+                file_sha = file_resp.json().get("sha")
+
+            # 4. Create or update the file
+            content_b64 = base64.b64encode(new_content.encode()).decode()
+            update_payload: dict[str, Any] = {
+                "message": f"fix: {pr_title}",
+                "content": content_b64,
+                "branch": branch,
+            }
+            if file_sha:
+                update_payload["sha"] = file_sha
+
+            await client.put(
+                f"{self.base_url}/contents/{file_path}",
+                json=update_payload,
+            )
+
+            # 5. Create the pull request
+            pr_resp = await client.post(
+                f"{self.base_url}/pulls",
+                json={
+                    "title": pr_title,
+                    "body": pr_body,
+                    "head": branch,
+                    "base": base_branch,
+                    "draft": False,
+                },
+            )
+            pr_resp.raise_for_status()
+            pr_data = pr_resp.json()
+
+            logger.info(f"Created PR #{pr_data['number']}: {pr_data['html_url']}")
+            return {
+                "pr_number": pr_data["number"],
+                "pr_url": pr_data["html_url"],
+                "branch": branch,
+                "status": "open",
+            }
+
+    async def get_pr_status(self, pr_number: int) -> dict[str, Any]:
+        """Get the merge status and CI checks for a PR."""
+        async with httpx.AsyncClient(headers=self.headers, timeout=15.0) as client:
+            pr_resp = await client.get(f"{self.base_url}/pulls/{pr_number}")
+            pr_resp.raise_for_status()
+            pr = pr_resp.json()
+
+            checks_resp = await client.get(
+                f"{self.base_url}/commits/{pr['head']['sha']}/check-runs"
+            )
+            checks = checks_resp.json().get("check_runs", []) if checks_resp.status_code == 200 else []
+
+            return {
+                "state": pr["state"],
+                "merged": pr.get("merged", False),
+                "mergeable": pr.get("mergeable"),
+                "checks": [
+                    {"name": c["name"], "status": c["status"], "conclusion": c.get("conclusion")}
+                    for c in checks
+                ],
+            }
+
+    async def merge_pr(self, pr_number: int, merge_method: str = "squash") -> bool:
+        """Merge a PR after CI passes."""
+        async with httpx.AsyncClient(headers=self.headers, timeout=15.0) as client:
+            resp = await client.put(
+                f"{self.base_url}/pulls/{pr_number}/merge",
+                json={"merge_method": merge_method},
+            )
+            return resp.status_code == 200
+
+
+def make_pr_body(
+    insight_title: str,
+    insight_description: str,
+    estimated_impact: str,
+    agent_name: str,
+) -> str:
+    return f"""## 🤖 NexaMind Auto-Generated Fix
+
+### Insight
+**{insight_title}**
+
+{insight_description}
+
+### Estimated Impact
+{estimated_impact}
+
+### Generated by
+{agent_name}
+
+---
+> This PR was automatically generated by the NexaMind Developer Intelligence Agent.
+> Review the diff carefully before merging. The change has been validated through
+> the NexaMind safety sandbox.
+
+🔗 [View in NexaMind Dashboard](https://app.nexamind.io)
+"""

@@ -1,0 +1,48 @@
+🚀 NexaMind Evolution Engine — {{ .Chart.AppVersion }} — Deployed!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Your NexaMind instance is being deployed to namespace: {{ include "nexamind.namespace" . }}
+
+Check pod status:
+  kubectl get pods -n {{ include "nexamind.namespace" . }} -w
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🌐 Access URLs
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+{{- if .Values.ingress.enabled }}
+  Dashboard:  https://{{ .Values.ingress.hosts.app }}
+  API:        https://{{ .Values.ingress.hosts.api }}
+{{- else }}
+  Dashboard (port-forward):
+    kubectl port-forward -n {{ include "nexamind.namespace" . }} svc/dashboard 3000:80
+    Open: http://localhost:3000
+
+  API (port-forward):
+    kubectl port-forward -n {{ include "nexamind.namespace" . }} svc/api-gateway 4000:80
+    Open: http://localhost:4000
+{{- end }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📋 Next Steps
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Verify secrets are populated:
+   kubectl get secret nexamind-secrets -n {{ include "nexamind.namespace" . }}
+
+2. Check API health:
+   kubectl exec -n {{ include "nexamind.namespace" . }} \
+     deploy/api-gateway -- curl -s localhost:4000/health
+
+3. Run database migrations:
+   kubectl exec -n {{ include "nexamind.namespace" . }} \
+     deploy/api-gateway -- npm run db:migrate
+
+4. Install your SDK on any website:
+   <script src="https://cdn.nexamind.io/sdk/v1.js"
+           data-key="YOUR_SDK_KEY" async></script>
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📖 Docs: https://docs.nexamind.io
+💬 Support: https://nexamind.io/support
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

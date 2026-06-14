@@ -1,0 +1,55 @@
+# Staging overrides — lower resource limits, single replicas
+config:
+  environment: staging
+  logLevel: debug
+
+apiGateway:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  autoscaling:
+    enabled: false
+
+dashboard:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  autoscaling:
+    enabled: false
+
+agentOrchestrator:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  scheduledAnalysis:
+    schedule: "0 */6 * * *"  # every 6 hours in staging
+
+ingress:
+  hosts:
+    api: api-staging.nexamind.io
+    app: app-staging.nexamind.io
+  tls:
+    secretName: nexamind-staging-tls
+
+# Use bundled services for staging (no managed cloud services)
+postgresql:
+  enabled: true
+redis:
+  enabled: true
+kafka:
+  enabled: true

@@ -1,0 +1,189 @@
+# ─── Global ────────────────────────────────────────────────────────────────────
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: ""
+
+image:
+  registry: docker.io
+  pullPolicy: Always
+  tag: "latest"
+
+nameOverride: ""
+fullnameOverride: ""
+
+namespace:
+  create: true
+  name: nexamind
+
+# ─── API Gateway ───────────────────────────────────────────────────────────────
+apiGateway:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: nexamind/api-gateway
+    tag: ""  # defaults to Chart.appVersion
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 4000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  env:
+    NODE_ENV: production
+    PORT: "4000"
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+# ─── Dashboard ─────────────────────────────────────────────────────────────────
+dashboard:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: nexamind/dashboard
+    tag: ""
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 3000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  env:
+    NODE_ENV: production
+    NEXT_TELEMETRY_DISABLED: "1"
+
+# ─── Agent Orchestrator ────────────────────────────────────────────────────────
+agentOrchestrator:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: nexamind/agent-orchestrator
+    tag: ""
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 5000
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  scheduledAnalysis:
+    enabled: true
+    schedule: "0 * * * *"
+
+# ─── Ingress ───────────────────────────────────────────────────────────────────
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    api: api.nexamind.io
+    app: app.nexamind.io
+  tls:
+    enabled: true
+    secretName: nexamind-tls
+
+# ─── Secrets ───────────────────────────────────────────────────────────────────
+# These should be provided via external-secrets or sealed-secrets in production.
+# Only used for development/testing when externalSecrets.enabled=false.
+secrets:
+  create: false  # set true only for dev — never store real creds in values
+  databaseUrl: ""
+  redisUrl: ""
+  jwtSecret: ""
+  anthropicApiKey: ""
+  clerkSecretKey: ""
+  clerkPublishableKey: ""
+  githubToken: ""
+
+# ─── External Secrets ──────────────────────────────────────────────────────────
+externalSecrets:
+  enabled: false
+  secretStoreName: aws-secretsmanager
+  secretStoreKind: ClusterSecretStore
+  remoteSecretPath: nexamind/production
+  refreshInterval: 1h
+
+# ─── Bundled Dependencies ──────────────────────────────────────────────────────
+# Set enabled: false in production — use managed cloud services instead
+postgresql:
+  enabled: false  # Use AWS RDS in production
+  auth:
+    database: nexamind
+    username: nexamind
+  primary:
+    persistence:
+      size: 10Gi
+
+redis:
+  enabled: false  # Use AWS ElastiCache in production
+  auth:
+    enabled: true
+  master:
+    persistence:
+      size: 2Gi
+
+kafka:
+  enabled: false  # Use Confluent Cloud in production
+  replicaCount: 1
+  persistence:
+    size: 8Gi
+
+# ─── Config ────────────────────────────────────────────────────────────────────
+config:
+  logLevel: info
+  environment: production
+  kafkaBrokers: ""  # set to Confluent Cloud bootstrap URL
+  redisHost: ""     # set to ElastiCache endpoint
+
+# ─── Service Account ───────────────────────────────────────────────────────────
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+# ─── Pod Security ──────────────────────────────────────────────────────────────
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 1001
+
+# ─── Network Policy ────────────────────────────────────────────────────────────
+networkPolicy:
+  enabled: false
+
+# ─── Monitoring ────────────────────────────────────────────────────────────────
+monitoring:
+  enabled: false
+  serviceMonitor:
+    enabled: false
+    namespace: monitoring
+    interval: 30s
